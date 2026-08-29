@@ -1,0 +1,12 @@
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# Optional: keep raw market data out of GitHub
+data/*.csv
+data/*.rds
+
+# OS files
+.DS_Store
+Thumbs.db
