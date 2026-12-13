@@ -20,3 +20,7 @@ prices/returns.
 
 Daily realized variance is reconstructed directly by the analysis script rather
 than storing precomputed daily features.
+
+The file covers 1 July to 24 October 2025 (UTC). The script restricts the
+sample to 1 July to 23 October 2025 through `SAMPLE_START` and `SAMPLE_END`,
+which is the window used for the reported results.
