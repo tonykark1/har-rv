@@ -21,7 +21,7 @@ $$
 RV_t = \sum_{i=1}^{M_t} r_{t,i}^2.
 $$
 
-Days with fewer than 1,400 one-minute returns would be dropped; none are in this
+Days with fewer than 1,400 one-minute returns would be dropped. None are in this
 window, so the sample contains 115 consecutive daily observations.
 
 The HAR feature construction leaves 93 usable observations, of which the final
