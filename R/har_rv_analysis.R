@@ -36,6 +36,11 @@ INITIAL_TRAIN <- 60L
 MIN_DAILY_OBS <- 1400L
 EPS <- 1e-12
 
+# Sample window (UTC calendar days). The data file also contains
+# 24 October 2025; the reported results use days up to 23 October.
+SAMPLE_START <- as.Date("2025-07-01")
+SAMPLE_END <- as.Date("2025-10-23")
+
 DATA_RDS <- file.path(
   "data",
   "btc_eth_perp_1m_returns_2025_07_01_2025_10_24_UTC.rds"
@@ -176,7 +181,9 @@ setorder(
 )
 
 daily <- daily[
-  n_obs >= MIN_DAILY_OBS
+  n_obs >= MIN_DAILY_OBS &
+    date >= SAMPLE_START &
+    date <= SAMPLE_END
 ]
 
 
@@ -188,6 +195,12 @@ if (nrow(daily) != 115L) {
       nrow(daily)
     )
   )
+}
+
+# HAR lags and the lead target are taken by row, so a dropped day would
+# silently turn a one-day-ahead target into a multi-day one. Refuse gaps.
+if (any(diff(daily$date) != 1)) {
+  stop("Daily sample has calendar gaps; HAR row lags would be misaligned.")
 }
 
 
@@ -587,6 +600,75 @@ results[
   OOS_R2_vs_Persistence :=
     0
 ]
+
+
+# =============================================================================
+# 10b. DIEBOLD-MARIANO TESTS AND SHOCK SENSITIVITY
+#
+# One-step-ahead forecasts, so the loss differential is tested with its
+# ordinary standard error (h = 1). Positive mean: HAR-RV has lower loss.
+# The sensitivity table drops 10 October (the shock) and 11 October (the
+# day persistence carries the shock forward).
+# =============================================================================
+
+dm_test <- function(loss_bench, loss_model) {
+
+  d <- loss_bench - loss_model
+  stat <- mean(d) / sqrt(var(d) / length(d))
+
+  data.table(
+    mean_loss_diff = mean(d),
+    DM_stat = stat,
+    p_value = 2 * pt(-abs(stat), df = length(d) - 1)
+  )
+}
+
+dm_results <- rbind(
+  cbind(
+    Loss = "Squared error",
+    dm_test(
+      (oos$RV_actual - oos$Persistence)^2,
+      (oos$RV_actual - oos$HAR_RV)^2
+    )
+  ),
+  cbind(
+    Loss = "Absolute error",
+    dm_test(
+      abs(oos$RV_actual - oos$Persistence),
+      abs(oos$RV_actual - oos$HAR_RV)
+    )
+  ),
+  cbind(
+    Loss = "QLIKE",
+    dm_test(
+      qlike(oos$RV_actual, oos$Persistence),
+      qlike(oos$RV_actual, oos$HAR_RV)
+    )
+  )
+)
+
+oos_ex_shock <- oos[
+  !target_date %in% as.Date(c("2025-10-10", "2025-10-11"))
+]
+
+results_ex_shock <- rbind(
+  cbind(
+    Model = "Persistence",
+    forecast_metrics(oos_ex_shock$RV_actual, oos_ex_shock$Persistence)
+  ),
+  cbind(
+    Model = "HAR-RV",
+    forecast_metrics(oos_ex_shock$RV_actual, oos_ex_shock$HAR_RV)
+  )
+)
+
+fwrite(dm_results, file.path("results", "dm_tests.csv"))
+fwrite(results_ex_shock, file.path("results", "forecast_results_ex_shock.csv"))
+
+cat("\nDiebold-Mariano tests (persistence minus HAR-RV loss):\n")
+print(dm_results)
+cat("\nMetrics excluding 10-11 October 2025 (n =", nrow(oos_ex_shock), "):\n")
+print(results_ex_shock)
 
 
 # =============================================================================
